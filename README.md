@@ -23,6 +23,33 @@ This repository contains the implementation of Relying Party (RP) Web Service fo
 
 This service allows documents to be signed using the EUDI Wallet. The user can select a sample document, which is then sent for signing in the EUDI Wallet. The service then waits for a response from the Wallet.
 
+> **Note:** This service was developed for testing purposes and is not intended for production use.
+
+The service also supports the EUDIW-centric signing flow profile defined in Annex A of [ETSI TS 119 432 v1.3.1](https://www.etsi.org/deliver/etsi_ts/119400_119499/119432/01.03.01_60/ts_119432v010301p.pdf), "OpenID4VP EUDIW-centric signing flow profile". Signed documents are returned out-of-band, through an HTTP POST from the Wallet to the `responseURI`, as shown below:
+
+```mermaid
+sequenceDiagram
+    title EUDIW-centric signing flow (Annex A, out-of-band response)
+    participant RP as Relying Party
+    participant W as Wallet
+
+    RP->>W: Deep link or QR code (client_id, request_uri)
+    W->>RP: GET request_uri
+    RP-->>W: Signed JAR {dcql_query, transaction_data, nonce, state, ...}
+    Note over W: Verify JAR, decode qesRequest
+    loop each signatureRequest
+        W->>RP: GET href
+        RP-->>W: Document
+        Note over W: Verify checksum
+    end
+    Note over W: Wallet-centric signature flow abstraction
+    W->>RP: POST responseURI {documentWithSignature: [...]} or {signatureObject: [...]}
+    RP-->>W: 200 OK
+    W->>RP: POST response_uri (empty presentation, state)
+    RP-->>W: 200 OK {redirect_uri}
+    Note over W: Redirect user to redirect_uri
+```
+
 ## Disclaimer
 
 The released software is an initial development release version:

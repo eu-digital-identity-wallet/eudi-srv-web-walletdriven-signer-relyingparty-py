@@ -4,6 +4,8 @@
 
 ### Set up the Database
 
+**Note:** Skip this section if you use the [Docker Deployment](#docker-deployment), as Docker Compose creates the database, its user and its tables automatically.
+
 1. **Create database with {db_name}**
 
     ```
@@ -13,8 +15,8 @@
 2. **Create a database user**
 
     ```
-    CREATE USER {db_user}@'localhost' IDENTIFIED BY {db_password};
-    GRANT ALL PRIVILEGES ON {db_name}.* TO {db_user}@'localhost';
+    CREATE USER '{db_user}'@'localhost' IDENTIFIED BY '{db_password}';
+    GRANT ALL PRIVILEGES ON {db_name}.* TO '{db_user}'@'localhost';
     ```
 
 3. **Create required database tables**
@@ -41,20 +43,16 @@
     ) ENGINE=InnoDB default CHARSET=utf8mb4; 
    ```
 
-4. **Alternative: Run MySQL Database Script**
-    
-    A script containing the above SQL commands is available in the `tools` folder. Update the parameters 'db_name', 'db_username' and 'db_user_password' in the script and run the command:
+4. **Alternative: Create the tables with a script**
+
+    Instead of step 3, you can create the tables with the script available in the `tools` folder. After creating the database and the user (steps 1 and 2), run:
     ```shell
-    sudo mysql < tools/db_create.sql
+    sudo mysql {db_name} < tools/db_create.sql
     ```
 
 5. **Save the configuration parameters**
 
-    Store the values used above (e.g., database name, user, and password) for use during the main project setup.  
-    You can update them in either:
-    
-    - the `config.py` file under the `app/core` directory, or  
-    - the `.env` file.
+    Store the values used above (e.g., database name, user, and password). You will need them for the `.env` file in [Step 6: Configure the Application](#step-6-configure-the-application).
 
 ### Register Relying Party and Retrieve Key Pair and Certificate
 
@@ -66,7 +64,10 @@ the [Testing Relying Party Registration](https://registry.serviceproviders.eudiw
 Use the following commands to extract the certificate and private key from a .p12 file returned by the *Testing Relying Party Registration*:
 ```shell
 # Extract certificate in PEM format
-openssl pkcs12 -in {p12 file} -nodes -nokeys -out RP_CERT.crt
+openssl pkcs12 -in {p12 file} -nodes -nokeys -clcerts -out RP_CERT.crt
+
+# Extract CA certificate in PEM format
+openssl pkcs12 -in {p12 file} -nodes -nokeys -cacerts -out CA_CERT.crt
 
 # Convert PEM certificate to DER format (optional)
 openssl x509 -in RP_CERT.crt -out RP_CERT.cer -outform DER
@@ -75,11 +76,11 @@ openssl x509 -in RP_CERT.crt -out RP_CERT.cer -outform DER
 openssl pkcs12 -in {p12 file} -nodes -nocerts -out sk.key
 ```
 
-Once retrieved, update **config.py** file or the **.env** file with the appropriate paths and settings:
-- **jwt_private_key_path**: Path to the private key file.
-- **jwt_private_key_password**: Passphrase for the private key (if applicable).
-- **jwt_certificate_path**: Path to the issued certificate file.
-- **jwt_ca_certificate_path**: Path to the CA certificate file.
+If the .p12 file doesn't include the CA certificate, `CA_CERT.crt` will contain no certificate and you must obtain the CA certificate separately.
+
+Alternatively, the application can use the .p12 file directly, without extracting its contents.
+
+Place the files in a `certificates` folder in the project root. Their paths are set in the `.env` file, as described in [Step 6: Configure the Application](#step-6-configure-the-application).
 
 ## Local Deployment
 
@@ -151,49 +152,44 @@ python -m pip install --upgrade pip
 Install Flask and other dependencies in virtual environment
 
 ```shell
-pip install -r app/requirements.txt
+pip install -r requirements.txt
 ```
 
 #### Step 6: Configure the Application
 
-Update the **config.py** file located in the app/core directory or, alternatively, create an **.env** file. In either case, configure the following variables:
+The application is configured through a *.env* file in the project root. Create it by copying the template [.env.sample](.env.sample):
 
-- **secret_key**: A secure, random secret key used for session management and signing.
-- **jwt_private_key_path**: Path to the private key file used for signing JWTs. (See: [Register Relying Party and Retrieve Key Pair and Certificate](#register-relying-party-and-retrieve-key-pair-and-certificate))
-- **jwt_private_key_passphrase**: Passphrase for the private key (if applicable). (See same reference as above.)
-- **jwt_certificate_path**: Path to the JWT certificate file. (See same reference as above.)
-- **jwt_ca_certificate_path**: Path to the CA certificate file. (See same reference as above.)
-- **service_domain**: The domain or DNS name of your service.
-- **wallet_url**: URL of the wallet app endpoint for signature requests.
-- **pre_registered_client_id**: Client ID pre-registered for interactions with the wallet.
-- **db_host**: Database host (e.g., localhost).
-- **db_port**: Database port (e.g., 3306).
-- **db_name**: Name of the database. (See: [Set up the Database](#set-up-the-database))
-- **db_user**: Username for accessing the database. (See same reference as above.)
-- **db_password**: Password for the database user. (See same reference as above.)
-
-You may alternatively define all variables in a *.env* file:
-
+```shell
+cp .env.sample .env
 ```
-FLASK_RUN_PORT=            # Port where the Relying Party is running
-SECRET_KEY=                # Define a secure and random key
-JWT_PRIVATE_KEY_PATH=
-JWT_PRIVATE_KEY_PASSWORD=
-JWT_CERTIFICATE_PATH=
-JWT_CA_CERTIFICATE_PATH=
-SERVICE_DOMAIN= 127.0.0.1:5001
-SERVICE_URL= http://127.0.0.1:5001/rp
-WALLET_URL=
-DB_HOST=localhost
-DB_PORT=3306
-DB_NAME={db_name}
-DB_USER={db_user}
-DB_PASSWORD={db_password}
-```
+
+Then fill in the following variables. Variables left empty don't fall back to a default value, and some of them (e.g., `DB_PORT`) prevent the application from starting.
+
+- **FLASK_RUN_PORT**: Port where the Relying Party runs (e.g., 5001).
+- **SECRET_KEY**: A secure, random secret key used for session management and signing.
+- **ACCESS_CERTIFICATE_KEY_SOURCE**: `pem` to use separate key and certificate files, or `p12` to use the .p12 file directly. (See: [Register Relying Party and Retrieve Key Pair and Certificate](#register-relying-party-and-retrieve-key-pair-and-certificate))
+- **ACCESS_CERTIFICATE_PRIVATE_KEY_PATH**: Path to the private key file (e.g., certificates/sk.key). Required for `pem`.
+- **ACCESS_CERTIFICATE_PATH**: Path to the certificate file (e.g., certificates/RP_CERT.crt). Required for `pem`.
+- **ACCESS_CERTIFICATE_CA_PATH**: Path to the CA certificate file (e.g., certificates/CA_CERT.crt). Required for `pem`.
+- **ACCESS_CERTIFICATE_P12_PATH**: Path to the .p12 file. Required for `p12`.
+- **ACCESS_CERTIFICATE_PRIVATE_KEY_PASSWORD**: Password of the private key or .p12 file (if applicable).
+- **SERVICE_SCHEME**: `http` or `https`.
+- **SERVICE_DOMAIN**: The domain or DNS name of your service, without the scheme or path. It must match the DNS name in the certificate.
+- **SERVICE_BASE_ENDPOINT**: Base path of the service. Use `/rp`, which the session cookie and static files depend on.
+- **WALLET_TESTER_URL**: URL of the wallet tester, a web service that behaves like the EUDI Wallet. Only needed to sign with the wallet tester.
+- **SAMPLE_DOCUMENTS_FOLDER**: Folder with the documents available for signing (e.g., sample_docs).
+- **LOGS_FOLDER**: Folder where the logs are stored (e.g., logs).
+- **DB_HOST**: Database host (e.g., localhost, or `db` with Docker).
+- **DB_PORT**: Database port (e.g., 3306).
+- **DB_NAME**: Name of the database. (See: [Set up the Database](#set-up-the-database))
+- **DB_USER**: Username for accessing the database. (See same reference as above.)
+- **DB_PASSWORD**: Password for the database user. (See same reference as above.)
+- **DB_ROOT_PASSWORD**: Password for the database root user. Only used with Docker.
+- **DB_ENTRY_MAX_AGE_SECONDS**: Age, in seconds, after which stored requests and signed documents are deleted (e.g., 3600).
 
 #### Step 7: Run the Application
 
-Run the EUDI Wallet-Driven Relying Party application (on <http://127.0.0.1:5001>)
+Run the EUDI Wallet-Driven Relying Party application (on <http://localhost:5001/rp/>)
 
 ```shell
 flask --app app run --port 5001
@@ -206,7 +202,7 @@ You can also deploy the Wallet-Driven Relying Party using Docker in two ways:
 - Use the pre-built image from GitHub Container Registry
 - Build the Docker image locally from source
 
-Note: Don't forget to follow the [Prerequisites](#Prerequisites).
+Note: Don't forget to [register the Relying Party](#register-relying-party-and-retrieve-key-pair-and-certificate) and to [clone the repository](#step-1-clone-the-repository). The database doesn't need to be set up manually.
 
 ### Requirements
 
@@ -215,31 +211,11 @@ Note: Don't forget to follow the [Prerequisites](#Prerequisites).
 
 ### Configure .env File
 
-Create a *.env* file in the project root with same structure of `.env.sample`:
-```shell
-FLASK_RUN_PORT=5001
-SECRET_KEY=
-ACCESS_CERTIFICATE_KEY_SOURCE=
-ACCESS_CERTIFICATE_PRIVATE_KEY_PATH=
-ACCESS_CERTIFICATE_PATH=
-ACCESS_CERTIFICATE_CA_PATH=
-# ACCESS_CERTIFICATE_PRIVATE_KEY_PASSWORD=
-SERVICE_SCHEME=
-SERVICE_DOMAIN=
-SERVICE_BASE_ENDPOINT=
-WALLET_TESTER_URL=
-SAMPLE_DOCUMENTS_FOLDER=sample_docs
-LOGS_FOLDER=logs
-DB_HOST=
-DB_PORT=
-DB_NAME=
-DB_USER=
-DB_PASSWORD=
-DB_ROOT_PASSWORD=
-DB_ENTRY_MAX_AGE_SECONDS=
-```
+Create the *.env* file from [.env.sample](.env.sample), as described in [Step 6: Configure the Application](#step-6-configure-the-application). For Docker, make sure that:
 
-See the section [Step 6: Configure the Application](#step-6-configure-the-application) for more details about the configuration parameters.
+- **DB_HOST** is `db`, the name of the database service in docker-compose.yml.
+- **DB_PORT** is `3306`.
+- **DB_ROOT_PASSWORD** is set.
 
 ### Configure docker-compose.yml
 

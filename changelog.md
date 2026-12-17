@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.2]
+
+_16 Dec 2026_
+
+### Changed:
+
+- Updated `README.md` and `install.md`
+
 ## [0.3.1]
 
 _9 Oct 2026_
